@@ -5,6 +5,7 @@ import it.hurts.sskirillss.relics.api.relics.abilities.activation.AbilityActivat
 public enum CastType {
     INSTANTANEOUS,
     INTERRUPTIBLE,
+    CYCLICAL,
     TOGGLEABLE;
 
     public AbilityActivationType toCurrent() {

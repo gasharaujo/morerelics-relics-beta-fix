@@ -2,20 +2,24 @@
 
 Local NeoForge 1.21.1 compatibility mod for:
 
-- More Relics `1.7.7` (legacy bridge introduced for `1.7.6`)
-- Relics `0.12.8`
-- NeoForge `21.1.248`
+- More Relics `1.8.0` (legacy bridge introduced for `1.7.6`)
+- Relics `0.12.13`
+- NeoForge `21.1.267`
 
 More Relics was compiled against the pre-0.12 Relics API. Relics 0.12 moved and
 replaced `RelicData`, its builders, activation data, leveling data, and several
 helper methods. That causes `NoClassDefFoundError` while NeoForge scans automatic
 event subscribers.
 
-This mod applies an early Mixin bytecode remap to More Relics classes, supplies a
+This mod remaps the bytecode of More Relics classes during NeoForge startup, supplies a
 small legacy builder facade, converts legacy definitions into current
 `RelicTemplate` instances, and bridges runtime ability/cooldown/experience calls.
 It also generates language aliases from More Relics' old `tooltip.relics.*`
 keys to the `relics.description.*` keys used by the Relics 0.12 interface.
+
+Version `1.1.0` discovers the classes to remap directly from the installed More Relics JAR.
+New relics that use the legacy types already covered by the bridge are discovered at startup.
+Homesick and Homeward are covered, including Homeward's cyclical activation.
 
 Version `1.0.2` restores active abilities, including Crimson Mask's Epitaph
 (`morerelics:king_crimson`) and Weaver's Spool's Bind, Soar and Unravel.
@@ -35,7 +39,7 @@ dependencies from CurseForge instance `21`:
 ```
 
 The verifier exercises the current Relics API against the bridge, checks all
-36 ability/type/stage combinations plus the passive fallback, validates the
+48 ability/type/stage combinations plus the passive fallback, validates the
 remapped callbacks in the actual More Relics JAR, and checks API references and
 translation aliases. It does not run Minecraft or simulate the item effects.
 

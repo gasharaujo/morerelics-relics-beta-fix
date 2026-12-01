@@ -1,8 +1,9 @@
 package dev.codex.morerelicscompat;
 
-import dev.codex.morerelicscompat.mixin.LegacyReferenceRemapPlugin;
+import dev.codex.morerelicscompat.coremod.MoreRelicsCoreMod;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -19,8 +20,6 @@ import org.objectweb.asm.tree.MultiANewArrayInsnNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 
 public final class BytecodeRemapVerifier {
-    private static final String MARKER =
-        "dev.codex.morerelicscompat.mixin.LegacyReferenceRemapMixin";
     private static final String LEGACY_FACADE_PREFIX = "dev/codex/morerelicscompat/legacy/";
 
     private static final Set<String> REMOVED_TYPES = Set.of(
@@ -51,7 +50,10 @@ public final class BytecodeRemapVerifier {
         }
 
         Map<String, ClassNode> facadeClasses = readClasses(Path.of(arguments[1]));
-        LegacyReferenceRemapPlugin plugin = new LegacyReferenceRemapPlugin();
+        Set<String> targets;
+        try (var archive = FileSystems.newFileSystem(Path.of(arguments[0]))) {
+            targets = MoreRelicsCoreMod.findTargets(archive.getPath("/"));
+        }
         int transformed = 0;
         int facadeReferences = 0;
         Set<String> activationHandlers = new HashSet<>();
@@ -71,7 +73,10 @@ public final class BytecodeRemapVerifier {
                     continue;
                 }
 
-                plugin.preApply(target.name.replace('/', '.'), target, MARKER, null);
+                if (!targets.contains(target.name)) {
+                    throw new IllegalStateException("Missing runtime remap target: " + target.name);
+                }
+                target = MoreRelicsCoreMod.remap(target);
                 assertRemovedTypesGone(target);
                 facadeReferences += verifyFacadeReferences(target, facadeClasses);
                 for (var method : target.methods) {
@@ -87,9 +92,6 @@ public final class BytecodeRemapVerifier {
             }
         }
 
-        if (transformed != 31) {
-            throw new IllegalStateException("Expected 31 transformed classes, got " + transformed);
-        }
         for (String item : Set.of("KingCrimson", "WeaversSpool")) {
             if (!activationHandlers.contains("com/blorb/morerelics/relics/" + item)) {
                 throw new IllegalStateException("Missing remapped activation handler for " + item);
