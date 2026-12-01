@@ -19,17 +19,19 @@ $fmlLoaderJar = Join-Path $installDir 'libraries\net\neoforged\fancymodloader\lo
 $neoForgeJar = Join-Path $installDir 'libraries\net\neoforged\neoforge\21.1.248\neoforge-21.1.248-universal.jar'
 $asmJar = Join-Path $installDir 'libraries\org\ow2\asm\asm\9.7.1\asm-9.7.1.jar'
 $asmTreeJar = Join-Path $installDir 'libraries\org\ow2\asm\asm-tree\9.7.1\asm-tree-9.7.1.jar'
+$asmCommonsJar = Join-Path $installDir 'libraries\org\ow2\asm\asm-commons\9.7.1\asm-commons-9.7.1.jar'
+$modLauncherJar = Join-Path $installDir 'libraries\cpw\mods\modlauncher\11.0.5\modlauncher-11.0.5.jar'
 $dataFixerJar = Join-Path $installDir 'libraries\com\mojang\datafixerupper\8.0.16\datafixerupper-8.0.16.jar'
 $mergeToolApiJar = Join-Path $installDir 'libraries\net\neoforged\mergetool\2.0.7\mergetool-2.0.7-api.jar'
-$moreRelicsActiveJar = Join-Path $instanceDir 'mods\morerelics-1.7.7-1.21.1.jar'
+$moreRelicsActiveJar = Join-Path $instanceDir 'mods\morerelics-1.8.0-1.21.1.jar'
 $moreRelicsDisabledJar = "$moreRelicsActiveJar.disabled"
 $moreRelicsJar = if (Test-Path -LiteralPath $moreRelicsActiveJar) {
     $moreRelicsActiveJar
 } else {
     $moreRelicsDisabledJar
 }
-$relicsJar = Join-Path $instanceDir 'mods\relics-1.21.1-0.12.8.jar'
-$curiosJar = Join-Path $instanceDir 'mods\curios-neoforge-9.5.1+1.21.1.jar'
+$relicsJar = Join-Path $instanceDir 'mods\relics-1.21.1-0.12.13.jar'
+$curiosJar = Join-Path $instanceDir 'mods\curios-neoforge-9.6.1-1.21.1.jar'
 
 $requiredFiles = @(
     $javac,
@@ -40,6 +42,8 @@ $requiredFiles = @(
     $neoForgeJar,
     $asmJar,
     $asmTreeJar,
+    $asmCommonsJar,
+    $modLauncherJar,
     $dataFixerJar,
     $mergeToolApiJar,
     $moreRelicsJar,
@@ -55,6 +59,7 @@ foreach ($requiredFile in $requiredFiles) {
 
 $buildDir = Join-Path $projectDir 'build'
 $classesDir = Join-Path $buildDir 'classes'
+$coremodClasses = Join-Path $buildDir 'coremod-classes'
 $stagingDir = Join-Path $buildDir 'staging'
 $libsDir = Join-Path $buildDir 'libs'
 $metadata = Get-Content -LiteralPath (Join-Path $projectDir 'src\main\resources\META-INF\neoforge.mods.toml') -Raw
@@ -69,7 +74,7 @@ if ($resolvedBuildParent -ne $projectDir) {
     throw "Diretório de build fora do projeto: $buildDir"
 }
 
-foreach ($directory in @($classesDir, $stagingDir)) {
+foreach ($directory in @($classesDir, $coremodClasses, $stagingDir)) {
     if (Test-Path -LiteralPath $directory) {
         $resolved = [IO.Path]::GetFullPath($directory)
         if (-not $resolved.StartsWith($projectDir + [IO.Path]::DirectorySeparatorChar)) {
@@ -79,7 +84,7 @@ foreach ($directory in @($classesDir, $stagingDir)) {
     }
 }
 
-New-Item -ItemType Directory -Force -Path $classesDir, $stagingDir, $libsDir | Out-Null
+New-Item -ItemType Directory -Force -Path $classesDir, $coremodClasses, $stagingDir, $libsDir | Out-Null
 
 $classpath = @(
     $minecraftJar,
@@ -110,6 +115,30 @@ if ($LASTEXITCODE -ne 0) {
 $resourcesDir = Join-Path $projectDir 'src\main\resources'
 Copy-Item -Path (Join-Path $resourcesDir '*') -Destination $stagingDir -Recurse
 Copy-Item -Path (Join-Path $classesDir '*') -Destination $stagingDir -Recurse
+
+$coremodRoot = Join-Path $projectDir 'src\coremod'
+$coremodResources = Join-Path $coremodRoot 'resources'
+$coremodSources = Get-ChildItem -LiteralPath (Join-Path $coremodRoot 'java') -Recurse -Filter '*.java' |
+    Select-Object -ExpandProperty FullName
+$coremodClasspath = @($fmlLoaderJar, $modLauncherJar, $asmJar, $asmTreeJar, $asmCommonsJar) -join [IO.Path]::PathSeparator
+& $javac --release 21 -encoding UTF-8 -proc:none -classpath $coremodClasspath -d $coremodClasses $coremodSources
+if ($LASTEXITCODE -ne 0) { throw 'A compilação do coremod falhou.' }
+
+$coremodJar = Join-Path $buildDir "morerelics-compat-coremod-$version.jar"
+& $jarTool --create --file $coremodJar --manifest (Join-Path $coremodResources 'META-INF\MANIFEST.MF') `
+    -C $coremodClasses . -C $coremodResources 'META-INF/services'
+if ($LASTEXITCODE -ne 0) { throw 'A criação do JAR do coremod falhou.' }
+
+$nestedJarPath = "META-INF/jarjar/morerelics-compat-coremod-$version.jar"
+$jarJarDir = Join-Path $stagingDir 'META-INF\jarjar'
+New-Item -ItemType Directory -Force -Path $jarJarDir | Out-Null
+Copy-Item -LiteralPath $coremodJar -Destination $jarJarDir
+@{ jars = @(@{
+    identifier = @{ group = 'dev.codex.morerelicscompat'; artifact = 'morerelics-compat-coremod' }
+    version = @{ range = "[$version,)"; artifactVersion = $version }
+    path = $nestedJarPath
+    isObfuscated = $false
+}) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $jarJarDir 'metadata.json') -Encoding utf8NoBOM
 
 # Relics 0.12 looks up descriptions through relics.description.*, while More
 # Relics 1.7.x ships the same strings under tooltip.relics.*. Generate a small

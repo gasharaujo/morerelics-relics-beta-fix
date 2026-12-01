@@ -14,12 +14,15 @@ $java = Join-Path $javaHome 'bin\java.exe'
 $mixinJar = Join-Path $installDir 'libraries\net\fabricmc\sponge-mixin\0.15.2+mixin.0.8.7\sponge-mixin-0.15.2+mixin.0.8.7.jar'
 $asmJar = Join-Path $installDir 'libraries\org\ow2\asm\asm\9.7.1\asm-9.7.1.jar'
 $asmTreeJar = Join-Path $installDir 'libraries\org\ow2\asm\asm-tree\9.7.1\asm-tree-9.7.1.jar'
+$asmCommonsJar = Join-Path $installDir 'libraries\org\ow2\asm\asm-commons\9.7.1\asm-commons-9.7.1.jar'
+$modLauncherJar = Join-Path $installDir 'libraries\cpw\mods\modlauncher\11.0.5\modlauncher-11.0.5.jar'
+$fmlLoaderJar = Join-Path $installDir 'libraries\net\neoforged\fancymodloader\loader\4.0.43\loader-4.0.43.jar'
 $metadata = Get-Content -LiteralPath (Join-Path $projectDir 'src\main\resources\META-INF\neoforge.mods.toml') -Raw
 $version = [regex]::Match($metadata, '(?m)^version="([^"]+)"').Groups[1].Value
 if (-not $CompatJar) {
     $CompatJar = Join-Path $projectDir "build\libs\morerelics-new-relics-fix-$version.jar"
 }
-$activeMoreRelics = Join-Path $instanceDir 'mods\morerelics-1.7.7-1.21.1.jar'
+$activeMoreRelics = Join-Path $instanceDir 'mods\morerelics-1.8.0-1.21.1.jar'
 $disabledMoreRelics = "$activeMoreRelics.disabled"
 $moreRelicsJar = if (Test-Path -LiteralPath $activeMoreRelics) {
     $activeMoreRelics
@@ -30,8 +33,8 @@ $testClasses = Join-Path $projectDir 'build\test-classes'
 $testSource = Join-Path $projectDir 'src\test\java\dev\codex\morerelicscompat\BytecodeRemapVerifier.java'
 $activationTestSource = Join-Path $projectDir 'src\test\java\dev\codex\morerelicscompat\AbilityActivationVerifier.java'
 $minecraftJar = Join-Path $installDir 'libraries\net\minecraft\client\1.21.1\client-1.21.1-official.jar'
-$relicsJar = Join-Path $instanceDir 'mods\relics-1.21.1-0.12.8.jar'
-$curiosJar = Join-Path $instanceDir 'mods\curios-neoforge-9.5.1+1.21.1.jar'
+$relicsJar = Join-Path $instanceDir 'mods\relics-1.21.1-0.12.13.jar'
+$curiosJar = Join-Path $instanceDir 'mods\curios-neoforge-9.6.1-1.21.1.jar'
 $guavaJar = Join-Path $installDir 'libraries\com\google\guava\guava\32.1.2-jre\guava-32.1.2-jre.jar'
 $fastutilJar = Join-Path $installDir 'libraries\it\unimi\dsi\fastutil\8.5.12\fastutil-8.5.12.jar'
 $dataFixerJar = Join-Path $installDir 'libraries\com\mojang\datafixerupper\8.0.16\datafixerupper-8.0.16.jar'
@@ -49,8 +52,20 @@ if (Test-Path -LiteralPath $testClasses) {
 }
 New-Item -ItemType Directory -Force -Path $testClasses | Out-Null
 
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$coremodJar = Join-Path $testClasses "morerelics-compat-coremod-$version.jar"
+$packagedFix = [IO.Compression.ZipFile]::OpenRead($CompatJar)
+try {
+    $coremod = $packagedFix.GetEntry("META-INF/jarjar/morerelics-compat-coremod-$version.jar")
+    if ($null -eq $coremod) { throw 'Coremod ausente no JAR do fix.' }
+    [IO.Compression.ZipFileExtensions]::ExtractToFile($coremod, $coremodJar)
+} finally {
+    $packagedFix.Dispose()
+}
+
 $classpath = @(
     $CompatJar, $mixinJar, $asmJar, $asmTreeJar, $minecraftJar, $relicsJar, $curiosJar,
+    $coremodJar, $asmCommonsJar, $modLauncherJar, $fmlLoaderJar,
     $guavaJar, $fastutilJar, $dataFixerJar, $nettyBufferJar, $nettyCommonJar, $eventBusJar, $neoForgeJar
 ) -join [IO.Path]::PathSeparator
 
@@ -69,7 +84,6 @@ if ($LASTEXITCODE -ne 0) {
     throw "A validação de bytecode falhou com o código $LASTEXITCODE."
 }
 
-Add-Type -AssemblyName System.IO.Compression.FileSystem
 $sourceArchive = [IO.Compression.ZipFile]::OpenRead($moreRelicsJar)
 $compatArchive = [IO.Compression.ZipFile]::OpenRead($compatJar)
 try {

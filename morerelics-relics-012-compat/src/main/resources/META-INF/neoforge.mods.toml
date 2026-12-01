@@ -4,11 +4,11 @@ license="All Rights Reserved"
 
 [[mods]]
 modId="morerelics_relics_012_compat"
-version="1.0.2"
+version="1.1.0"
 displayName="MoreRelics New Relics Fix"
 authors="Gasharaujo"
 description='''
-Runtime compatibility bridge for More Relics 1.7.6/1.7.7 and Relics 0.12.8.
+Runtime compatibility bridge for More Relics 1.7.6 or later and Relics 0.12.8 or later.
 Remaps the removed legacy Relics API and translates legacy relic definitions to the current template API.
 Also restores More Relics descriptions in the redesigned Relics interface.
 Forwards ability activation to the original More Relics item callbacks.
